@@ -5,6 +5,8 @@ import mongoose from "mongoose";
 
 import connectDB from "./config/db.js";
 import authRoutes from "./routes/authRoutes.js";
+import documentRoutes from "./routes/documentRoutes.js";
+import requestRoutes from "./routes/requestRoutes.js";
 import seedAdmin from "./utils/seedAdmin.js";
 
 const app = express();
@@ -38,6 +40,10 @@ app.get("/health", (_req, res) => {
 
 // Authentication and RBAC routes
 app.use("/api/auth", authRoutes);
+
+// Document management and access request routes
+app.use("/api/documents", documentRoutes);
+app.use("/api/requests", requestRoutes);
 
 // Global error-handling middleware (returns safe JSON without stack traces)
 app.use((err, _req, res, _next) => {
