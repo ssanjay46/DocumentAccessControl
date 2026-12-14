@@ -1,94 +1,124 @@
-# Entity-Relationship (ER) Diagram — Document Access Control System (FSD-16)
+# Document Access Control Collections and Relationships
 
-This document defines the database architecture for the **Document Access Control System** (Node.js, Express, MongoDB/Mongoose). You can paste the Mermaid code block below directly into **Mermaid AI**, **Mermaid Live Editor** (`mermaid.live`), or your GitHub `README.md`.
+The Document Access Control System (FSD-16) stores application data in **3 MongoDB collections** (`users`, `documents`, and `accessrequests`) inside the `doc_access_control` database. This document records every collection, field, index, relationship, and access-control constraint implemented in the backend.
 
----
+| Collection | Purpose |
+| :---- | :---- |
+| `users` | User and administrator accounts, authentication credentials, and role-based access permissions. |
+| `documents` | Uploaded document metadata, binary file content (`Buffer`), and uploader reference. |
+| `accessrequests` | Per-user access requests for specific documents, tracking approval status (`PENDING`, `APPROVED`, `REJECTED`). |
 
-## 1. Mermaid ER Diagram Code
+## How to read the model
 
-```mermaid
+- A collection is shown in **UPPERCASE** in the Mermaid diagram.
+- A **dashed line** (`..`) represents a reference (`ObjectId` foreign key) to another collection.
+- `||` means exactly one, and `o{` means zero or more.
+- `PK` is the document primary key (`_id`), `FK` is a reference to another collection, and `UK` is a unique key or unique compound-key component.
+
+## Collections
+
+### `users`
+
+| Field | Type | Key | Meaning |
+| :---- | :---- | :---- | :---- |
+| `_id` | `ObjectId` | PK | User document identifier (embedded in signed JWT payload). |
+| `name` | `string` | | Display name (trimmed). |
+| `email` | `string` | UK | Unique email address, stored in lowercase and trimmed. |
+| `passwordHash` | `string` | | BCrypt password hash (10 salt rounds); never returned to clients. |
+| `role` | `string` | | `USER` or `ADMIN` (defaults to `USER`; registration always forces `USER`). |
+| `createdAt` | `date` | | Account creation timestamp. |
+| `updatedAt` | `date` | | Last-update timestamp. |
+
+### `documents`
+
+| Field | Type | Key | Meaning |
+| :---- | :---- | :---- | :---- |
+| `_id` | `ObjectId` | PK | Document identifier. |
+| `title` | `string` | | Document title (trimmed). |
+| `description` | `string` | | Optional document description (defaults to empty string). |
+| `fileName` | `string` | | Original uploaded file name. |
+| `mimeType` | `string` | | Validated MIME type (e.g., `application/pdf`, `text/plain`). |
+| `fileSize` | `number` | | File size in bytes (enforced maximum of 5 MB). |
+| `fileData` | `Buffer` | | Raw binary file content stored persistently; excluded from list API responses. |
+| `uploadedBy` | `ObjectId` | FK | References `users._id` (must be an `ADMIN` account). |
+| `createdAt` | `date` | | Upload timestamp. |
+| `updatedAt` | `date` | | Last-update timestamp. |
+
+### `accessrequests`
+
+| Field | Type | Key | Meaning |
+| :---- | :---- | :---- | :---- |
+| `_id` | `ObjectId` | PK | Access-request identifier. |
+| `user` | `ObjectId` | FK, UK | References `users._id`; participates in compound uniqueness with `document`. |
+| `document` | `ObjectId` | FK, UK | References `documents._id`; participates in compound uniqueness with `user`. |
+| `status` | `string` | | `PENDING`, `APPROVED`, or `REJECTED` (defaults to `PENDING`). |
+| `createdAt` | `date` | | Initial request submission timestamp. |
+| `updatedAt` | `date` | | Timestamp of the most recent status change (approval, rejection, or re-request). |
+
+A compound unique index on `{ user: 1, document: 1 }` guarantees that one user cannot have duplicate access-request documents for the same document.
+
+## Relationship catalogue
+
+| \# | Relationship | Type | Field or mechanism | Storage |
+| :---- | :---- | :---- | :---- | :---- |
+| 1 | User (Admin) → uploaded documents | 1:M | `documents.uploadedBy` | Direct `ObjectId` reference to `users._id`. |
+| 2 | User → access requests | 1:M | `accessrequests.user` | Direct `ObjectId` reference to `users._id`. |
+| 3 | Document → access requests | 1:M | `accessrequests.document` | Direct `ObjectId` reference to `documents._id`. |
+
+Users and documents form a conceptual **many-to-many (`M:N`)** relationship through `accessrequests`: one user can request access to many documents, and one document can be requested by many users. The `accessrequests` collection acts as the junction entity and persists the approval state for each `(user, document)` pair.
+
+## ER diagram
+
 erDiagram
     USERS {
-        ObjectId _id PK "Unique User Identifier"
-        String name "Full name of the user"
-        String email UK "Unique, lowercase email address"
-        String passwordHash "Bcrypt-hashed password"
-        String role "Enum: USER | ADMIN (default: USER)"
-        Date createdAt "Account creation timestamp"
-        Date updatedAt "Last profile update timestamp"
+        ObjectId _id PK
+        string name
+        string email UK "unique, stored lowercase"
+        string passwordHash "BCrypt, never returned"
+        string role "USER, ADMIN"
+        date createdAt
+        date updatedAt
     }
 
     DOCUMENTS {
-        ObjectId _id PK "Unique Document Identifier"
-        String title "Document title"
-        String description "Optional metadata description"
-        String fileName "Original uploaded file name"
-        String mimeType "File MIME type (e.g., application/pdf)"
-        Number fileSize "File size in bytes"
-        Buffer fileData "Binary file content stored persistently"
-        ObjectId uploadedBy FK "References USERS._id (ADMIN)"
-        Date createdAt "Upload timestamp"
-        Date updatedAt "Last modification timestamp"
+        ObjectId _id PK
+        string title
+        string description
+        string fileName
+        string mimeType "PDF, TXT, DOC, DOCX, PNG, JPG, CSV, XLSX"
+        number fileSize "bytes, max 5 MB"
+        Buffer fileData "binary content, excluded from list queries"
+        ObjectId uploadedBy FK "users._id (ADMIN)"
+        date createdAt
+        date updatedAt
     }
 
     ACCESS_REQUESTS {
-        ObjectId _id PK "Unique Request Identifier"
-        ObjectId user FK "References USERS._id (USER)"
-        ObjectId document FK "References DOCUMENTS._id"
-        String status "Enum: PENDING | APPROVED | REJECTED"
-        Date createdAt "Request submission timestamp"
-        Date updatedAt "Approval or rejection timestamp"
+        ObjectId _id PK
+        ObjectId user FK, UK "users._id (compound unique with document)"
+        ObjectId document FK, UK "documents._id (compound unique with user)"
+        string status "PENDING, APPROVED, REJECTED"
+        date createdAt
+        date updatedAt
     }
 
-    USERS ||--o{ DOCUMENTS : "uploads (ADMIN)"
-    USERS ||--o{ ACCESS_REQUESTS : "submits (USER)"
-    DOCUMENTS ||--o{ ACCESS_REQUESTS : "is requested via"
+    USERS ||..o{ DOCUMENTS : "1:M uploads (ADMIN)"
+    USERS ||..o{ ACCESS_REQUESTS : "1:M submits (USER)"
+    DOCUMENTS ||..o{ ACCESS_REQUESTS : "1:M requested via"
 ```
 
----
+## Embed-or-reference rationale visible in the model
 
-## 2. Deep Entity Breakdown
+| Data | Choice | Reason evident from the structure |
+| :---- | :---- | :---- |
+| Document uploader (`uploadedBy`) | Direct reference | Keeps user identity normalized in `users` and populated on demand (`name`, `email`). |
+| Access request links (`user`, `document`) | Separate junction collection | Resolves the `M:N` relationship cleanly without unbounded arrays inside `users` or `documents`, and allows a compound unique index on `{ user: 1, document: 1 }`. |
+| Uploaded file binary (`fileData`) | Embedded `Buffer` in `documents` | Guarantees file persistence across stateless free-tier cloud restarts without requiring an external object-storage service; excluded via `.select('-fileData')` on list queries. |
 
-### A. `USERS` Collection
-Stores all registered accounts and drives both **JWT Authentication** and **Role-Based Access Control (RBAC)**.
-* **`_id` (PK):** Auto-generated MongoDB `ObjectId` embedded inside the signed JWT payload.
-* **`email` (UK):** Enforced as unique and lowercase to prevent duplicate accounts.
-* **`passwordHash`:** Stores only the salted `bcryptjs` hash—plain-text passwords are never persisted.
-* **`role`:** Restricted to `'USER'` or `'ADMIN'`. Determines which API routes and frontend dashboards the account can access.
+## Important model constraints
 
-### B. `DOCUMENTS` Collection
-Stores uploaded files along with their searchable metadata.
-* **`uploadedBy` (FK → `USERS._id`):** Tracks which `ADMIN` uploaded the file.
-* **`fileName`, `mimeType`, `fileSize`:** Used by the backend to set proper HTTP `Content-Type` and `Content-Disposition` headers during secure downloads.
-* **`fileData` (`Buffer`):** Persists the actual file binary directly in MongoDB so uploaded files survive cloud server restarts.
-
-### C. `ACCESS_REQUESTS` Collection (Junction / Bridge Collection)
-Resolves the **Many-to-Many (`M:N`)** relationship between `USERS` and `DOCUMENTS` while enforcing the system's core approval workflow.
-* **`user` (FK → `USERS._id`) & `document` (FK → `DOCUMENTS._id`):** Links a specific requester to a specific document.
-* **Compound Unique Index (`{ user: 1, document: 1 }`):** Guarantees that a user can have at most **one** active access-request record per document, preventing duplicate requests at the database level.
-* **`status`:** Tracks the lifecycle state:
-  * `PENDING` — Submitted by a `USER`, awaiting `ADMIN` review.
-  * `APPROVED` — Granted by an `ADMIN`; unlocks the download endpoint.
-  * `REJECTED` — Denied by an `ADMIN`; blocks downloads.
-
----
-
-## 3. Relationships & Cardinality
-
-| Relationship | Cardinality | Meaning |
-| :--- | :--- | :--- |
-| **`USERS` → `DOCUMENTS`** | **One-to-Many (`1:N`)** | One `ADMIN` can upload zero or many documents; each document is uploaded by exactly one `ADMIN`. |
-| **`USERS` → `ACCESS_REQUESTS`** | **One-to-Many (`1:N`)** | One `USER` can submit zero or many access requests; each request belongs to exactly one `USER`. |
-| **`DOCUMENTS` → `ACCESS_REQUESTS`** | **One-to-Many (`1:N`)** | One document can receive zero or many access requests from different users; each request targets exactly one document. |
-
----
-
-## 4. How This Schema Enforces the Critical Business Rule
-
-> **Critical Rule:** *Only documents with approved access may be downloaded by users. Any download attempt without approval must be rejected.*
-
-When a `USER` requests `GET /api/documents/:id/download`:
-1. The backend extracts `req.user.id` from the verified **JWT**.
-2. It queries `ACCESS_REQUESTS` for `{ user: req.user.id, document: req.params.id, status: "APPROVED" }`.
-3. If no matching record exists (whether `PENDING`, `REJECTED`, or never requested), the server immediately returns **`403 Forbidden`** and never reads `DOCUMENTS.fileData`.
-4. Only when an `APPROVED` record is confirmed does the server stream `fileData` back to the user.
+- **Critical Business Rule:** A `USER` may download a document (`GET /api/documents/:id/download`) **only** if an `accessrequests` record exists for `{ user, document }` with `status: "APPROVED"`. Any `NONE`, `PENDING`, or `REJECTED` state is rejected with `403 Forbidden`.
+- **Compound Uniqueness:** `{ user: 1, document: 1 }` is unique in `accessrequests`, preventing duplicate requests for the same document. If a request is `REJECTED`, re-requesting updates the existing record back to `PENDING`.
+- **Privilege Escalation Prevention:** Public registration always assigns `role: "USER"`; the default `ADMIN` account is seeded from environment variables.
+- **Cascade Cleanup:** Deleting a document (`DELETE /api/documents/:id`) also deletes all `accessrequests` records referencing that document so no orphaned requests remain.
+- **Payload Protection:** `users.passwordHash` and `documents.fileData` are never exposed in standard JSON API responses.
