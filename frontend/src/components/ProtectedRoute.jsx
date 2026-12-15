@@ -6,8 +6,11 @@ export default function ProtectedRoute({ allowedRoles, children }) {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-50">
-        <div className="text-sm font-medium text-slate-600">Loading session...</div>
+      <div className="min-h-dvh flex items-center justify-center">
+        <div className="flex items-center gap-2.5 text-sm font-medium text-slate-600 dark:text-slate-300">
+          <span className="h-4 w-4 rounded-full border-2 border-indigo-600 dark:border-indigo-400 border-t-transparent animate-spin" />
+          Loading session...
+        </div>
       </div>
     );
   }

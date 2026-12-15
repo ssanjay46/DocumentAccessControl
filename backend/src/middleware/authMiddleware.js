@@ -17,6 +17,10 @@ export async function protect(req, res, next) {
     return res.status(401).json({ message: "Not authorized, token missing" });
   }
 
+  if (!process.env.JWT_SECRET) {
+    return next(new Error("JWT_SECRET is not configured"));
+  }
+
   try {
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
     const user = await User.findById(decoded.userId).select("-passwordHash");

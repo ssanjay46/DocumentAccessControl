@@ -51,13 +51,25 @@ export async function registerUser(req, res, next) {
         .json({ message: "Name, email, and password are required" });
     }
 
-    if (password.length < 6) {
+    if (password.length < 6 || password.length > 128) {
       return res
         .status(400)
-        .json({ message: "Password must be at least 6 characters long" });
+        .json({ message: "Password must be between 6 and 128 characters" });
     }
 
     const normalizedEmail = email.trim().toLowerCase();
+    const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!emailPattern.test(normalizedEmail)) {
+      return res
+        .status(400)
+        .json({ message: "Please provide a valid email address" });
+    }
+
+    if (name.trim().length > 100) {
+      return res
+        .status(400)
+        .json({ message: "Name must not exceed 100 characters" });
+    }
     const existingUser = await User.findOne({ email: normalizedEmail });
 
     if (existingUser) {

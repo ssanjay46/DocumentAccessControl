@@ -9,10 +9,12 @@ const documentSchema = new mongoose.Schema(
       type: String,
       required: true,
       trim: true,
+      maxlength: 200,
     },
     description: {
       type: String,
       default: "",
+      maxlength: 1000,
     },
     fileName: {
       type: String,
@@ -25,10 +27,12 @@ const documentSchema = new mongoose.Schema(
     fileSize: {
       type: Number,
       required: true,
+      min: 1,
     },
     fileData: {
       type: Buffer,
       required: true,
+      select: false,
     },
     uploadedBy: {
       type: mongoose.Schema.Types.ObjectId,

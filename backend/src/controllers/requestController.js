@@ -80,12 +80,14 @@ export async function getAllRequests(req, res, next) {
     const { status } = req.query;
 
     if (status !== undefined) {
-      if (typeof status !== "string" || !VALID_STATUSES.includes(status)) {
+      const normalizedStatus =
+        typeof status === "string" ? status.trim().toUpperCase() : "";
+      if (!VALID_STATUSES.includes(normalizedStatus)) {
         return res.status(400).json({
           message: "Invalid status filter. Use PENDING, APPROVED, or REJECTED",
         });
       }
-      filter.status = status;
+      filter.status = normalizedStatus;
     }
 
     const requests = await AccessRequest.find(filter)

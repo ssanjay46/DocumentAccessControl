@@ -1,6 +1,27 @@
 import api from '../api/axios';
 
 /**
+ * Extracts the lowercase file extension from a file name.
+ */
+export function getFileExtension(fileName = '') {
+  const parts = fileName.split('.');
+  return parts.length > 1 ? parts.pop().toLowerCase() : '';
+}
+
+/**
+ * Maps a file name to a clean category label for filtering.
+ */
+export function getDocumentCategory(fileName = '') {
+  const ext = getFileExtension(fileName);
+  if (ext === 'pdf') return 'PDF';
+  if (ext === 'doc' || ext === 'docx') return 'Docs';
+  if (ext === 'csv' || ext === 'xlsx') return 'Sheets';
+  if (ext === 'png' || ext === 'jpg' || ext === 'jpeg') return 'Images';
+  if (ext === 'txt') return 'Text';
+  return 'Other';
+}
+
+/**
  * Formats a byte count into a human-readable B / KB / MB string.
  */
 export function formatFileSize(bytes) {
@@ -35,6 +56,18 @@ export async function getApiErrorMessage(error, fallback = 'Something went wrong
   }
 
   return data?.message || error?.message || fallback;
+}
+
+/**
+ * Fetches an authorized document as a typed Blob for inline preview.
+ */
+export async function fetchDocumentPreviewBlob(documentId, mimeType) {
+  const response = await api.get(`/documents/${documentId}/download`, {
+    responseType: 'blob',
+  });
+  return new Blob([response.data], {
+    type: mimeType || response.headers['content-type'] || 'application/octet-stream',
+  });
 }
 
 /**

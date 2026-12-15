@@ -13,14 +13,34 @@ export async function uploadDocument(req, res, next) {
       return res.status(400).json({ message: "Document file is required" });
     }
 
+    if (req.file.size === 0 || req.file.buffer.length === 0) {
+      return res.status(400).json({ message: "Uploaded file cannot be empty" });
+    }
+
     const { title, description } = req.body;
     if (typeof title !== "string" || !title.trim()) {
       return res.status(400).json({ message: "Document title is required" });
     }
 
+    const trimmedTitle = title.trim();
+    const trimmedDescription =
+      typeof description === "string" ? description.trim() : "";
+
+    if (trimmedTitle.length > 200) {
+      return res
+        .status(400)
+        .json({ message: "Document title must not exceed 200 characters" });
+    }
+
+    if (trimmedDescription.length > 1000) {
+      return res
+        .status(400)
+        .json({ message: "Description must not exceed 1000 characters" });
+    }
+
     const createdDoc = await Document.create({
-      title: title.trim(),
-      description: typeof description === "string" ? description.trim() : "",
+      title: trimmedTitle,
+      description: trimmedDescription,
       fileName: req.file.originalname,
       mimeType: req.file.mimetype,
       fileSize: req.file.size,
@@ -130,7 +150,8 @@ export async function downloadDocument(req, res, next) {
       return res.status(400).json({ message: "Invalid document ID" });
     }
 
-    const doc = await Document.findById(id);
+    // Explicitly include fileData (which has select: false on the schema)
+    const doc = await Document.findById(id).select("+fileData");
     if (!doc) {
       return res.status(404).json({ message: "Document not found" });
     }
@@ -151,6 +172,8 @@ export async function downloadDocument(req, res, next) {
     // Strip quotes/newlines from filename to keep the Content-Disposition header valid
     const safeFileName = doc.fileName.replace(/["\r\n]/g, "_");
     res.setHeader("Content-Type", doc.mimeType);
+    res.setHeader("Content-Length", doc.fileData.length);
+    res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader(
       "Content-Disposition",
       `attachment; filename="${safeFileName}"`

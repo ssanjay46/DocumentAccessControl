@@ -52,6 +52,11 @@ app.use("/api/auth", authRoutes);
 app.use("/api/documents", documentRoutes);
 app.use("/api/requests", requestRoutes);
 
+// Handle unmatched routes with JSON 404
+app.use((_req, res) => {
+  return res.status(404).json({ message: "Route not found" });
+});
+
 // Global error-handling middleware (returns safe JSON without stack traces)
 app.use((err, _req, res, _next) => {
   console.error(err);
@@ -85,4 +90,7 @@ async function startServer() {
   });
 }
 
-startServer();
+startServer().catch((err) => {
+  console.error("Server startup failed:", err);
+  process.exit(1);
+});
